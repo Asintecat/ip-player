@@ -5,7 +5,7 @@
 // favorites:     [canal normalizado]
 // recents:       [canal normalizado] — vistos recientemente
 // state:         { playlistId, channelUrl, group, tourDone }
-// prefs:         { audioLang, textLang, textOn } — idiomas preferidos para audio y subtítulos
+// prefs:         { audioLang, textLang, textOn, bufferSeconds } — preferencias de reproducción
 // ui:            { largeText, tips, lang }
 
 const area = chrome.storage.local;

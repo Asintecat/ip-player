@@ -69,7 +69,7 @@ export class TsEngine {
     return TsEngine._loading;
   }
 
-  async load(channel, { ace = false, onError = this.onError } = {}) {
+  async load(channel, { ace = false, onError = this.onError, bufferSeconds = 0, onBuffer } = {}) {
     await this.destroy();
     this.failed = false;
     this.lastIssue = null;
@@ -91,7 +91,7 @@ export class TsEngine {
       {
         enableWorker: false, // los workers blob no siempre están permitidos en páginas de extensión
         lazyLoad: false,
-        liveBufferLatencyChasing: true,
+        liveBufferLatencyChasing: !bufferSeconds,
         liveBufferLatencyMaxLatency: 6,
         liveBufferLatencyMinRemain: 1.5,
         autoCleanupSourceBuffer: true,
@@ -115,10 +115,40 @@ export class TsEngine {
       this.onInfo?.(info);
       this.onTracks?.();
     });
-    p.attachMediaElement(this.video);
+    const video = this.video;
+    if (bufferSeconds) {
+      this.previousAutoplay = video.autoplay;
+      video.autoplay = false;
+    }
+    p.attachMediaElement(video);
     p.load();
-    const r = p.play();
-    if (r?.catch) r.catch(() => {});
+    if (this.p !== p) return;
+    if (!bufferSeconds) {
+      p.play()?.catch(() => {});
+      return;
+    }
+    // En TS medimos el primer tramo continuo. Si la fuente es lenta, arrancamos con lo disponible.
+    let deadline, lastSeconds;
+    const timer = setInterval(() => {
+      if (this.p !== p) return;
+      const ranges = video.buffered;
+      const ahead = ranges.length ? ranges.end(0) - Math.max(ranges.start(0), video.currentTime) : 0;
+      if (ahead > 0) deadline ??= performance.now() + (bufferSeconds + 5) * 1000;
+      if (video.paused && ahead < bufferSeconds && (!deadline || performance.now() < deadline)) {
+        const seconds = Math.max(0, Math.floor(ahead));
+        if (seconds !== lastSeconds) onBuffer?.(seconds);
+        lastSeconds = seconds;
+        return;
+      }
+      cancel();
+      if (video.paused) p.play()?.catch(() => {});
+    }, 250);
+    const cancel = () => {
+      clearInterval(timer);
+      video.removeEventListener('play', cancel);
+    };
+    this.cancelBuffer = cancel;
+    video.addEventListener('play', cancel);
   }
 
   // ---------- API de pistas común (ver controls.js) ----------
@@ -154,6 +184,8 @@ export class TsEngine {
   }
 
   async destroy() {
+    this.cancelBuffer?.();
+    this.cancelBuffer = null;
     this.mediaInfo = null;
     if (this.p) {
       const p = this.p;
@@ -162,6 +194,10 @@ export class TsEngine {
       try { p.unload(); } catch (_) { /* nada */ }
       try { p.detachMediaElement(); } catch (_) { /* nada */ }
       try { p.destroy(); } catch (_) { /* ya destruido */ }
+    }
+    if (this.previousAutoplay != null) {
+      this.video.autoplay = this.previousAutoplay;
+      this.previousAutoplay = null;
     }
   }
 }

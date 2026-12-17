@@ -63,6 +63,7 @@ const state = {
 let player = null;
 let controls = null;
 let loadToken = 0;
+let bufferSeconds = 0;
 let converting = false;
 const convertedIds = new Set();
 let dashEngine = null;
@@ -302,8 +303,8 @@ function baseConfig() {
     ...(show ? { autoShowText: prefs.textOn ? show.IF_PREFERRED_TEXT_LANGUAGE : show.NEVER } : {}),
     // Subtítulos en una capa HTML propia: respeta estilos TTML/WebVTT y se aparta de los controles.
     textDisplayFactory: () => new shaka.text.UITextDisplayer($('#video'), captions),
-    manifest: { retryParameters: retry },
-    streaming: { retryParameters: retry, bufferingGoal: 30, rebufferingGoal: 2 },
+    manifest: { retryParameters: retry, ...(bufferSeconds && { defaultPresentationDelay: bufferSeconds }) },
+    streaming: { retryParameters: retry, bufferingGoal: 30 + bufferSeconds, rebufferingGoal: bufferSeconds ? 5 : 2 },
     drm: { retryParameters: retry }
   };
 }
@@ -319,6 +320,8 @@ function stopConversion() {
 async function play(channel) {
   if (!player) return;
   const token = ++loadToken;
+  // Mantén el mismo búfer al cambiar de motor o reconectar este canal.
+  bufferSeconds = Number($('#optBuffer').value);
   stopConversion();
   state.current = channel;
   showPlayer();
@@ -512,6 +515,7 @@ async function playWithHls(channel, token, drmText) {
   }, { once: true });
   try {
     await hlsEngine.load(channel, {
+      bufferSeconds,
       audioLang: prefs.audioLang || browserLang,
       textLang: prefs.textLang || browserLang,
       textOn: prefs.textOn
@@ -549,7 +553,7 @@ async function playWithTs(channel, token, source = channel, reconnected = false)
         : t('No ha llegado vídeo en {s} s.\nSi es un receptor: comprueba que está encendido, que el canal se puede sintonizar y que no está grabando en otro transpondedor.', { s: TS_START_TIMEOUT / 1000 })
     };
     fail(issue.title, issue.text);
-  }, converting ? 45000 : TS_START_TIMEOUT);
+  }, (converting ? 45000 : TS_START_TIMEOUT) + bufferSeconds * 1000);
   const onError = async (info, type, code = 0) => {
     clearTimeout(watchdog);
     if (token !== loadToken) return;
@@ -587,7 +591,12 @@ async function playWithTs(channel, token, source = channel, reconnected = false)
     }
   }, { once: true });
   try {
-    await tsEngine.load(source, { ace: !!id, onError });
+    await tsEngine.load(source, {
+      ace: !!id, onError, bufferSeconds,
+      onBuffer: seconds => {
+        if (token === loadToken) setStatus(`${t('Búfer de reproducción')} · ${seconds} / ${bufferSeconds} s`);
+      }
+    });
     if (token === loadToken && !tsEngine.failed) controls.setEnabled(true);
   } catch (err) {
     clearTimeout(watchdog);
@@ -609,6 +618,7 @@ async function playWithDash(channel, token, type, drmText) {
   }, { once: true });
   try {
     await dashEngine.load(channel, {
+      bufferSeconds,
       captions: $('#captions'),
       audioLang: prefs.audioLang || browserLang,
       textLang: prefs.textLang || browserLang,
@@ -4335,6 +4345,9 @@ function bindEvents() {
   $('#btnHelp').addEventListener('click', openHelp);
   $('#btnStartTour').addEventListener('click', openTour);
   $('#optLarge').addEventListener('change', (e) => applyUiPrefs({ largeText: e.target.checked }));
+  $('#optBuffer').addEventListener('change', (e) => {
+    store.patchPrefs({ bufferSeconds: Number(e.target.value) }).catch(err => toast(err.message));
+  });
   $('#optTheme').addEventListener('change', (e) => applyUiPrefs({ theme: e.target.value }));
   $('#optSnow').addEventListener('change', (e) => applyUiPrefs({ snow: e.target.checked }));
   bindFaces();
@@ -4442,6 +4455,7 @@ async function main() {
   bindEvents();
   await applyUiPrefs();
   prefs = { ...prefs, ...(await store.getPrefs()) };
+  if ([5, 10, 15].includes(prefs.bufferSeconds)) $('#optBuffer').value = String(prefs.bufferSeconds);
   await initPlayer();
   await loadData();
   await loadCachedEpg();

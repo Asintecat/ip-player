@@ -115,7 +115,8 @@ export class DashEngine {
     p.updateSettings({
       debug: { logLevel: dashjs.Debug.LOG_LEVEL_WARNING },
       streaming: {
-        buffer: { fastSwitchEnabled: true },
+        buffer: { fastSwitchEnabled: true, ...(opts.bufferSeconds && { initialBufferLevel: Math.min(5, opts.bufferSeconds) }) },
+        ...(opts.bufferSeconds && { delay: { liveDelay: opts.bufferSeconds } }),
         // Subtítulos desactivados salvo que el usuario los dejara activos;
         // TTML se pinta en la capa propia; WebVTT con cues nativos (el renderizado
         // propio de WebVTT en dash.js 5.3 detiene la reproducción).

@@ -1,4 +1,6 @@
 {
+  "Búfer de reproducción": "Erreprodukzio-bufferra",
+  "Al abrir un canal, guarda vídeo por adelantado para reducir los cortes. Un búfer mayor puede retrasar el inicio y el directo.": "Kanal bat irekitzean, bideoa aldez aurretik gordetzen da etenak murrizteko. Buffer handiago batek hasiera eta zuzenekoa atzeratu ditzake.",
   "Reconectando con AceStream…": "AceStream-era berriro konektatzen…",
   "No se pudo actualizar la guía TV. Se conserva la última versión disponible.": "Ezin izan da telebista-gida eguneratu. Eskuragarri dagoen azken bertsioa gordetzen da.",
   "Inicio": "Hasiera",

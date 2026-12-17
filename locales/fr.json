@@ -1,4 +1,6 @@
 {
+  "Búfer de reproducción": "Mémoire tampon de lecture",
+  "Al abrir un canal, guarda vídeo por adelantado para reducir los cortes. Un búfer mayor puede retrasar el inicio y el directo.": "À l’ouverture d’une chaîne, le lecteur précharge la vidéo pour réduire les coupures. Une mémoire tampon plus grande peut retarder le démarrage et le direct.",
   "Reconectando con AceStream…": "Reconnexion à AceStream…",
   "No se pudo actualizar la guía TV. Se conserva la última versión disponible.": "Impossible de mettre à jour le guide TV. La dernière version disponible est conservée.",
   "Inicio": "Accueil",

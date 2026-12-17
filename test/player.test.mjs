@@ -113,6 +113,41 @@ test('MPEG-TS detecta el cierre de AceStream una sola vez e ignora eventos de ca
   assert.equal(onError.mock.calls[1].arguments[2], 403);
 });
 
+test('El búfer TS espera vídeo continuo, respeta el arranque manual y se cancela al cambiar de canal', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let end = 4;
+  const video = Object.assign(new EventTarget(), {
+    autoplay: true, paused: true, currentTime: 0,
+    buffered: { length: 2, start: () => 1, end: i => i ? 30 : end }
+  });
+  const play = t.mock.fn();
+  const createPlayer = t.mock.fn(() => ({ on() {}, attachMediaElement() {}, load() {}, play }));
+  globalThis.mpegts = { Events: {}, createPlayer };
+  t.after(() => { delete globalThis.mpegts; });
+  const engine = new TsEngine(video, {});
+  const source = { url: 'http://localhost/live' };
+  const progress = [];
+  await engine.load(source, { bufferSeconds: 5, onBuffer: n => progress.push(n) });
+  assert.equal(video.autoplay, false);
+  assert.equal(createPlayer.mock.calls[0].arguments[1].liveBufferLatencyChasing, false);
+  t.mock.timers.tick(500);
+  assert.deepEqual(progress, [3]);
+  assert.equal(play.mock.callCount(), 0);
+  end = 6;
+  t.mock.timers.tick(500);
+  assert.equal(play.mock.callCount(), 1);
+  await engine.load(source, { bufferSeconds: 5 });
+  video.dispatchEvent(new Event('play'));
+  t.mock.timers.tick(500);
+  assert.equal(play.mock.callCount(), 1);
+  await engine.load(source, { bufferSeconds: 5 });
+  await engine.load(source);
+  t.mock.timers.tick(500);
+  assert.equal(video.autoplay, true);
+  assert.equal(play.mock.callCount(), 2);
+  assert.equal(createPlayer.mock.calls.at(-1).arguments[1].liveBufferLatencyChasing, true);
+});
+
 test('HLS conserva el estado HTTP sin mostrar el cuerpo de la respuesta ni atribuir todo fallo a una clave', () => {
   const issue = describeHlsError({ details: 'keyLoadError', response: { code: 403, text: 'secreto' } });
   assert.match(issue.title, /403/);

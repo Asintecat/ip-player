@@ -1,4 +1,6 @@
 {
+  "Búfer de reproducción": "Buffer de reprodução",
+  "Al abrir un canal, guarda vídeo por adelantado para reducir los cortes. Un búfer mayor puede retrasar el inicio y el directo.": "Ao abrir um canal, o player pré-carrega o vídeo para reduzir as interrupções. Um buffer maior pode atrasar o início e a transmissão ao vivo.",
   "Reconectando con AceStream…": "Reconectando ao AceStream…",
   "No se pudo actualizar la guía TV. Se conserva la última versión disponible.": "Não foi possível atualizar o guia de TV. A última versão disponível foi mantida.",
   "Inicio": "Início",

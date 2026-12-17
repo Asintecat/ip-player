@@ -42,6 +42,10 @@ El botón **A–Z** ordena los canales visibles sin modificar las listas. Vuelve
 
 Desde **Añadir → Abrir enlace** puedes probar un canal sin guardarlo. En la primera pantalla también tienes acceso directo a la configuración de AceStream. Para cambiar el tema de temporada, abre **Ajustes** o **Ayuda → Opciones**.
 
+Si un directo se corta, abre **Ajustes → Búfer de reproducción**, elige **5, 10 o 15 segundos** y vuelve a abrir el canal. Empieza con 5 segundos. El ajuste se guarda en este navegador. **Normal** recupera el comportamiento original.
+
+En MPEG-TS, incluido AceStream con FFmpeg, el reproductor muestra cuántos segundos lleva acumulados antes de empezar. En HLS y DASH, el búfer disponible depende también de los segmentos que ofrece el servidor. Un búfer mayor puede retrasar el arranque y el directo. No soluciona una conexión que sea continuamente más lenta que el vídeo.
+
 - **Listas** (icono ☰): añade una lista por URL, archivo local o pegando el texto. Se guardan en la extensión y se pueden actualizar.
 - **Abrir stream** (icono 🔗): reproduce una URL suelta con tipo, DRM y cabeceras manuales. También acepta pegar una entrada M3U con `#KODIPROP`.
 - **Editar** (lápiz): abre el canal actual en el formulario para cambiar las claves, la licencia o las cabeceras.

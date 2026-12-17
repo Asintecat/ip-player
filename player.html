@@ -736,6 +736,15 @@
       </div>
 
       <div class="dialog-body" data-view="prefs" hidden>
+        <label class="field">Búfer de reproducción
+          <select id="optBuffer" aria-label="Búfer de reproducción">
+            <option value="0">Normal</option>
+            <option value="5">5 s</option>
+            <option value="10">10 s</option>
+            <option value="15">15 s</option>
+          </select>
+          <small>Al abrir un canal, guarda vídeo por adelantado para reducir los cortes. Un búfer mayor puede retrasar el inicio y el directo.</small>
+        </label>
         <h3 class="section-title">Vista</h3>
         <div class="layout-pick" id="layoutPick" role="radiogroup" aria-label="Vista">
           <button type="button" class="layout-opt" role="radio" data-layout="blocks">

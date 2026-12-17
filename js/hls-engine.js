@@ -398,6 +398,7 @@ export class HlsEngine {
       loader: IpLoader,
       enableWorker: true,
       lowLatencyMode: false,
+      ...(opts.bufferSeconds && { liveSyncDuration: opts.bufferSeconds, maxBufferLength: 30 + opts.bufferSeconds }),
       emeEnabled: false,
       startLevel: -1,
       // CEA-608 incrustados: etiquetas fijas para reconocer las pistas nativas.
