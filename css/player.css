@@ -983,6 +983,7 @@ select option { background: var(--surface-2); }
 
 /* Acciones del mensaje de error */
 .message-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; pointer-events: auto; }
+.message-actions a { color: inherit; text-decoration: none; }
 
 /* Controles visibles mientras se navega con teclado dentro de ellos */
 .player[data-ready="1"] .controls:has(:focus-visible) { opacity: 1; visibility: visible; }
@@ -2002,13 +2003,6 @@ html[data-large="1"] .toast { zoom: 1.15; }
    Desplegable propio (sustituye al <select> nativo, que queda oculto)
    ===================================================================== */
 
-.select-native {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
 .select-btn {
   display: flex;
   align-items: center;

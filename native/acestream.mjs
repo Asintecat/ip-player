@@ -25,17 +25,22 @@ function stop() {
 
 async function openStream(id) {
   const start = new URL('/ace/getstream?content_id=' + id, engine);
+  start.searchParams.set('pid', randomUUID());
   let url = start;
   let retries = 0;
   for (let i = 0; i < 5; ) {
     if (url.origin !== engine) break;
-    const res = await fetch(url, { redirect: 'manual', signal: abort.signal });
-    if (res.ok && res.body) return Readable.fromWeb(res.body);
-    await res.body?.cancel();
-    // Al volver al mismo canal el motor puede estar cerrando la sesión anterior.
-    if (res.status >= 500 && retries < 2) {
-      retries++;
-      await wait(1000, undefined, { signal: abort.signal });
+    // Engine a veces envía un 500 dentro de las cabeceras del 200 y fetch rechaza la respuesta.
+    const res = await fetch(url, { redirect: 'manual', signal: abort.signal }).catch(err => {
+      if (abort.signal.aborted || !(err instanceof TypeError)) throw err;
+      return null;
+    });
+    if (res?.ok && res.body) return Readable.fromWeb(res.body);
+    await res?.body?.cancel();
+    if (!res || res.status >= 500) {
+      if (retries >= 2) break;
+      await wait(++retries * 1000, undefined, { signal: abort.signal });
+      start.searchParams.set('pid', randomUUID());
       url = start;
       i = 0;
       continue;

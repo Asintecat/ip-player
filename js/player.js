@@ -568,6 +568,9 @@ async function playWithTs(channel, token, source = channel, reconnected = false)
         if (next !== loadToken) return;
         return converting ? retryAceStream(id, true) : playWithTs(channel, next, source, true);
       }
+      if (id && code === 502 && converting) {
+        return fail(info.title, t('Ace Stream Engine no entregó vídeo para este canal. Espera unos segundos y vuelve a intentarlo o prueba otro canal.'));
+      }
       if (id) return fail(info.title, t('No se pudo conectar con {url}.', { url: 'Ace Stream Engine' }));
     }
     fail(info.title, info.text);
@@ -637,6 +640,11 @@ function detectLoadedType() {
 
 // ---------- Errores ----------
 
+function isMovistarChannel(channel) {
+  return !!channel && [channel.name, channel.group, channel.url?.split('?')[0]]
+    .some(value => /movistar|fairplay[_ -]hls/i.test(value));
+}
+
 function describeError(err) {
   const E = shaka.util.Error;
   if (!err || !(err instanceof E)) {
@@ -656,7 +664,9 @@ function describeError(err) {
       if (detectType(state.current?.url, state.current?.type) === 'hls') {
         return {
           title: t('DRM no soportado (¿HLS FairPlay?)'),
-          text: t('Chrome no tiene FairPlay. Si el stream usa SAMPLE-AES y conoces la clave de contenido, se puede descifrar.\nCon «Editar», elige DRM ClearKey y pon la clave (solo KEY o *:KEY:IV) o un proxy de claves en «Servidor de licencias».')
+          text: isMovistarChannel(state.current)
+            ? t('Chrome no admite Apple FairPlay. Usa el reproductor oficial del proveedor o una emisión compatible con Chrome.')
+            : t('Chrome no tiene FairPlay. Si el stream usa SAMPLE-AES y conoces la clave de contenido, se puede descifrar.\nCon «Editar», elige DRM ClearKey y pon la clave (solo KEY o *:KEY:IV) o un proxy de claves en «Servidor de licencias».')
         };
       }
       return {
@@ -682,7 +692,9 @@ function describeError(err) {
     case C.HLS_MSE_ENCRYPTED_MP2T_NOT_SUPPORTED ?? 4040:
       return {
         title: t('HLS cifrado con SAMPLE-AES (FairPlay)'),
-        text: t('Chrome no tiene FairPlay, pero el stream se puede descifrar si tienes la clave de contenido.\nCon «Editar», elige DRM ClearKey y pon la clave (solo KEY o KID:KEY) o un proxy de claves en «Servidor de licencias».')
+        text: isMovistarChannel(state.current)
+          ? t('Chrome no admite Apple FairPlay. Usa el reproductor oficial del proveedor o una emisión compatible con Chrome.')
+          : t('Chrome no tiene FairPlay, pero el stream se puede descifrar si tienes la clave de contenido.\nCon «Editar», elige DRM ClearKey y pon la clave (solo KEY o KID:KEY) o un proxy de claves en «Servidor de licencias».')
       };
     case C.VIDEO_ERROR:
       return {
@@ -992,17 +1004,27 @@ function hueOf(text) {
   return h;
 }
 
+const failedLogos = new Set();
+window.addEventListener('online', () => failedLogos.clear());
+
 function logoEl(className, channel) {
   const box = document.createElement('span');
   box.className = className;
-  if (channel.logo) {
+  const url = channel.logo;
+  if (url && !failedLogos.has(url)) {
     const img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
     img.alt = '';
-    img.src = channel.logo;
-    img.onerror = () => { box.textContent = initials(channel.name); };
+    img.onerror = () => {
+      if (!failedLogos.has(url)) {
+        failedLogos.add(url);
+        setTimeout(() => failedLogos.delete(url), 5 * 60 * 1000);
+      }
+      box.textContent = initials(channel.name);
+    };
+    img.src = url;
     box.appendChild(img);
   } else {
     box.textContent = initials(channel.name);
@@ -3871,6 +3893,7 @@ function showOverlay(title, text, isError = false) {
   $('#overlay').classList.toggle('error', isError);
   $('#overlayActions').hidden = !(isError && state.current);
   $('#aceStreamHelp').hidden = !aceStreamId(state.current?.url);
+  $('#movistarHelp').hidden = !isError || !isMovistarChannel(state.current);
   $('#overlay').hidden = false;
 }
 
@@ -4318,7 +4341,7 @@ function bindEvents() {
     if (dialog.id === 'streamDialog' && to === 'main') advancedSummary();
     if (dialog.id === 'manageDialog' && to === 'lists') { renderPlaylistManager(); showFormError('managerError', ''); }
     setDialogView(dialog, to, { back });
-    if (dialog.id === 'streamDialog' && to === 'advanced') $('#fType').focus({ preventScroll: true });
+    if (dialog.id === 'streamDialog' && to === 'advanced') $('#fTypeBtn').focus({ preventScroll: true });
     if (dialog.id === 'streamDialog' && to === 'main') $('#btnAdvanced').focus({ preventScroll: true });
   });
 

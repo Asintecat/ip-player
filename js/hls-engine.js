@@ -99,6 +99,7 @@ export function rewriteKeys(text, { base } = {}) {
     }
     const kind = classifyKeyLine(line);
     const method = (attr(line, 'METHOD') || '').toUpperCase();
+    if (kind === 'none') return line;
     if (hasClearKey) {
       if (kind !== 'clearkey') return null;
       if (!session && hlsCanFetchKey(line)) return line;
@@ -229,6 +230,16 @@ function proxyUrl(template, uri) {
 export function describeHlsError(data) {
   const code = data.response?.code || data.networkDetails?.status || 0;
   const http = code ? ` (HTTP ${code})` : '';
+  if (data.details === 'keyLoadError' && data.response?.ipKeyKind === 'fairplay') {
+    const reason = tx('Chrome no admite Apple FairPlay. Usa el reproductor oficial del proveedor o una emisión compatible con Chrome.');
+    return {
+      title: tx('HLS cifrado con SAMPLE-AES (FairPlay)') + http,
+      text: data.response.ipKeyError ? reason + '\n' + data.response.ipKeyError : reason
+    };
+  }
+  if (data.details === 'keyLoadError' && data.response?.ipKeyError) {
+    return { title: tx('No se pudo obtener la clave') + http, text: data.response.ipKeyError };
+  }
   const auth = code === 401 || code === 403 ? '\n' + tx('El servidor rechazó la petición: puede requerir User-Agent, Referer o Cookie (usa «Editar»).') : '';
   const D = {
     manifestLoadError: ['No se pudo cargar el manifiesto', 'La lista HLS (.m3u8) no se pudo descargar.'],
@@ -346,8 +357,11 @@ export class HlsEngine {
             stats.loaded = stats.total = data.byteLength;
             callbacks.onSuccess({ url: context.url, data }, stats, context, null);
           }, (err) => {
-            engine._keyError = err.message; // se muestra cuando hls.js avisa del keyLoadError
-            callbacks.onError({ code: 0, text: err.message }, context, null, stats);
+            // Conserva el motivo en esta petición para no mezclar errores de distintas pistas.
+            const reason = err instanceof SyntaxError ? tx('La clave de descifrado no se pudo obtener.')
+              : err instanceof TypeError ? tx('Error de red') : err.message;
+            const missing = ref.kind === 'fairplay' && !drm.licenseUrl && !Object.keys(drm.keys || {}).length;
+            callbacks.onError({ code: 0, text: '', ipKeyKind: ref.kind, ipKeyError: missing ? '' : reason }, context, null, stats);
           });
           return;
         }
@@ -416,7 +430,6 @@ export class HlsEngine {
       if (this.hls !== hls) return;
       // También los errores no fatales: si el stream no arranca, explican por qué.
       this.lastIssue = describeHlsError(data);
-      if (data.details === 'keyLoadError' && this._keyError) this.lastIssue.text = this._keyError;
       if (!data.fatal) return;
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !this._recovered) {
         this._recovered = true;
@@ -591,7 +604,6 @@ export class HlsEngine {
   async destroy() {
     this._recovered = false;
     this.lastIssue = null;
-    this._keyError = null;
     this._keyCache.clear();
     this._wantAudio = null;
     if (this._onAddTrack) {

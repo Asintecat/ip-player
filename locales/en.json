@@ -1,4 +1,7 @@
 {
+  "Abrir Movistar Plus+ ↗": "Open Movistar Plus+ ↗",
+  "Chrome no admite Apple FairPlay. Usa el reproductor oficial del proveedor o una emisión compatible con Chrome.": "Chrome doesn’t support Apple FairPlay. Use the provider’s official player or a Chrome-compatible stream.",
+  "Ace Stream Engine no entregó vídeo para este canal. Espera unos segundos y vuelve a intentarlo o prueba otro canal.": "Ace Stream Engine did not deliver video for this channel. Wait a few seconds and try again or try another channel.",
   "Búfer de reproducción": "Playback buffer",
   "Al abrir un canal, guarda vídeo por adelantado para reducir los cortes. Un búfer mayor puede retrasar el inicio y el directo.": "When you open a channel, the player buffers video to reduce interruptions. A larger buffer can delay playback and put you further behind live.",
   "Reconectando con AceStream…": "Reconnecting to AceStream…",

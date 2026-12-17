@@ -54,9 +54,7 @@ export function enhanceSelect(select) {
   value.dataset.noI18n = '';
   button.append(value, icon('i-down', 'select-caret'));
 
-  select.classList.add('select-native');
-  select.tabIndex = -1;
-  select.setAttribute('aria-hidden', 'true');
+  select.hidden = true;
   // El botón va antes: así es el control de la <label> que lo rodea (clic en el texto = abrir).
   select.before(button);
 

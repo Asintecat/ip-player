@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { aceStreamId, aceStreamUrl, checkAceStream, convertAceStream, stopConverter } from '../js/acestream.js';
 import { detectType } from '../js/drm.js';
-import { describeHlsError } from '../js/hls-engine.js';
+import { describeHlsError, rewriteKeys } from '../js/hls-engine.js';
 import { TsEngine } from '../js/ts-engine.js';
 import { parseChannelList } from '../js/m3u.js';
 import { cleanChannel, parseLibraryJSON, toJSON, toM3U } from '../js/library.js';
@@ -155,6 +155,16 @@ test('HLS conserva el estado HTTP sin mostrar el cuerpo de la respuesta ni atrib
   assert.doesNotMatch(describeHlsError({ details: 'bufferAppendError' }).text, /clave/);
 });
 
+test('HLS identifica FairPlay por petición y conserva el fin del cifrado', () => {
+  const response = { ipKeyKind: 'fairplay', ipKeyError: 'HTTP 403' };
+  const issue = describeHlsError({ details: 'keyLoadError', response });
+  assert.match(issue.text, /FairPlay/);
+  assert.match(issue.text, /HTTP 403/);
+  assert.doesNotMatch(describeHlsError({ details: 'keyLoadError' }).text, /FairPlay|403/);
+  const manifest = '#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXT-X-KEY:METHOD=NONE';
+  assert.equal(rewriteKeys(manifest), manifest);
+});
+
 test('La guía reintenta un corte de red una vez y no reintenta un rechazo HTTP', async (t) => {
   globalThis.chrome = { storage: { local: {
     get: async () => ({ customEpgUrl: 'https://example.org/guide.xml' }), set: async () => {}
@@ -169,9 +179,9 @@ test('La guía reintenta un corte de red una vez y no reintenta un rechazo HTTP'
   assert.equal(fetch.mock.callCount(), 3);
 });
 
-test('El auxiliar anuncia un puerto temporal, rechaza enlaces arbitrarios y se cierra con Chrome', async (t) => {
+async function startHelper(t, args = []) {
   const helper = fileURLToPath(new URL('../native/acestream.mjs', import.meta.url));
-  const child = spawn(process.execPath, [helper], { windowsHide: true, timeout: 5000 });
+  const child = spawn(process.execPath, [...args, helper], { windowsHide: true, timeout: 6000 });
   t.after(() => child.kill());
   const exit = once(child, 'exit');
   let bytes = Buffer.alloc(0);
@@ -185,10 +195,34 @@ test('El auxiliar anuncia un puerto temporal, rechaza enlaces arbitrarios y se c
   assert.equal(typeof installed, 'boolean');
   assert.match(path, /^\/[0-9a-f-]{36}\/$/);
   const base = 'http://127.0.0.1:' + port;
+  return { child, exit, base, path };
+}
+
+test('El auxiliar anuncia un puerto temporal, rechaza enlaces arbitrarios y se cierra con Chrome', async (t) => {
+  const { child, exit, base, path } = await startHelper(t);
   assert.equal((await fetch(base + '/' + id)).status, 404);
   assert.equal((await fetch(base + path + id + '?url=x')).status, 404);
   child.stdin.end();
   assert.equal((await exit)[0], 0);
+});
+
+test('AceStream abre otra sesión ante cabeceras inválidas y rechaza redirecciones externas', async t => {
+  const mock = `
+    let first = true;
+    globalThis.fetch = async url => {
+      console.error(url.searchParams.get('pid'));
+      if (first) { first = false; throw new TypeError('Invalid header token'); }
+      return Response.redirect('https://example.org/');
+    };
+  `;
+  const { child, exit, base, path } = await startHelper(t, ['--import', 'data:text/javascript,' + encodeURIComponent(mock)]);
+  let log = '';
+  child.stderr.on('data', data => { log += data; });
+  assert.equal((await fetch(base + path + id)).status, 502);
+  assert.equal((await exit)[0], 0);
+  const sessions = log.trim().split(/\s+/);
+  assert.equal(sessions.length, 2);
+  assert.notEqual(sessions[0], sessions[1]);
 });
 
 test('Las listas de ejemplo y AceStream conservan EPG, DRM, proxy, tipo y catch-up al exportar', async () => {
