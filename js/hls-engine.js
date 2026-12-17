@@ -230,7 +230,6 @@ export function describeHlsError(data) {
   const code = data.response?.code || data.networkDetails?.status || 0;
   const http = code ? ` (HTTP ${code})` : '';
   const auth = code === 401 || code === 403 ? '\n' + tx('El servidor rechazó la petición: puede requerir User-Agent, Referer o Cookie (usa «Editar»).') : '';
-  let D_KEY = null;
   const D = {
     manifestLoadError: ['No se pudo cargar el manifiesto', 'La lista HLS (.m3u8) no se pudo descargar.'],
     manifestLoadTimeOut: ['Tiempo agotado', 'El servidor no envió la lista HLS a tiempo.'],
@@ -239,16 +238,17 @@ export function describeHlsError(data) {
     levelLoadError: ['No se pudo cargar la calidad', 'La lista de segmentos de esta calidad no se pudo descargar.'],
     levelLoadTimeOut: ['Tiempo agotado', 'El servidor no envió la lista de segmentos a tiempo.'],
     audioTrackLoadError: ['No se pudo cargar el audio', 'La lista de la pista de audio no se pudo descargar.'],
-    keyLoadError: D_KEY = ['No se pudo obtener la clave', data.error?.message || data.response?.text || tx('La clave de descifrado no se pudo obtener.')],
+    keyLoadError: ['No se pudo obtener la clave', 'La clave de descifrado no se pudo obtener.'],
     keyLoadTimeOut: ['Tiempo agotado', 'El proxy de claves no respondió a tiempo.'],
     fragLoadError: ['No se pudo cargar un segmento', 'Un fragmento de vídeo no se pudo descargar.'],
     fragLoadTimeOut: ['Tiempo agotado', 'Un fragmento de vídeo tardó demasiado en llegar.'],
     fragDecryptError: ['No se pudo descifrar', 'El segmento no se pudo descifrar. ¿Son correctos la clave y el IV?'],
     fragParsingError: ['Segmento no válido', 'Un fragmento no se pudo leer (¿clave o IV incorrectos?).'],
     bufferAddCodecError: ['Formato no soportado', 'El navegador no admite el códec de este stream.'],
-    bufferAppendError: ['Error de decodificación', 'El vídeo no se pudo decodificar. ¿Son correctos la clave y el IV?']
+    bufferAppendError: ['Error de decodificación', data.frag?.encrypted
+      ? 'El vídeo no se pudo decodificar. ¿Son correctos la clave y el IV?' : 'El vídeo no se pudo decodificar.']
   }[data.details];
-  if (D) return { title: tx(D[0]) + http, text: (D === D_KEY ? D[1] : tx(D[1])) + auth };
+  if (D) return { title: tx(D[0]) + http, text: tx(D[1]) + auth };
   if (data.type === 'mediaError') return { title: tx('Error de decodificación'), text: tx('El vídeo no se pudo decodificar. ¿Son correctos la clave y el IV?') };
   return { title: `${tx('Error')} hls.js${http}`, text: String(data.details || data.error?.message || tx('Error desconocido')) + auth };
 }
@@ -412,17 +412,19 @@ export class HlsEngine {
     this.hls = hls;
 
     hls.on(Hls.Events.ERROR, (_, data) => {
+      if (this.hls !== hls) return;
       // También los errores no fatales: si el stream no arranca, explican por qué.
       this.lastIssue = describeHlsError(data);
       if (data.details === 'keyLoadError' && this._keyError) this.lastIssue.text = this._keyError;
-      console.warn('hls.js', data.details, data);
       if (!data.fatal) return;
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !this._recovered) {
         this._recovered = true;
         hls.recoverMediaError();
         return;
       }
+      console.warn('hls.js', data.details, this.lastIssue.title);
       this.onError(this.lastIssue);
+      this.destroy();
     });
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => this._applyWantedAudio());
     hls.on(Hls.Events.LEVEL_SWITCHED, () => this._applyWantedAudio());
@@ -596,8 +598,9 @@ export class HlsEngine {
       this._onAddTrack = null;
     }
     if (this.hls) {
-      try { this.hls.destroy(); } catch (_) { /* ya destruido */ }
+      const hls = this.hls;
       this.hls = null;
+      try { hls.destroy(); } catch (_) { /* ya destruido */ }
     }
   }
 }

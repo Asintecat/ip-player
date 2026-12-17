@@ -515,6 +515,24 @@ export async function clearEpg() {
   tx.objectStore(STORE_PROGRAMS).clear();
 }
 
+async function downloadEpg(url) {
+  await ensureUrl(url);
+  for (let attempt = 0; ; attempt++) {
+    let buffer;
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(90000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      buffer = await res.arrayBuffer();
+    } catch (err) {
+      // Un corte puede llegar después de las cabeceras, al leer el XMLTV.
+      if (attempt || !(err instanceof TypeError)) throw err;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      continue;
+    }
+    return parseXmltv(await decompressGzip(buffer), url);
+  }
+}
+
 /**
  * Carga y analiza un EPG desde una URL (con soporte para proxy y .xml.gz).
  * @param {string} url
@@ -524,15 +542,7 @@ export async function loadEpgFromUrl(url, { name = '', merge = false } = {}) {
   const cleanUrl = String(url || '').trim();
   if (!cleanUrl) throw new Error(t('URL de EPG vacía'));
 
-  // Asegura el proxy si está configurado
-  await ensureUrl(cleanUrl);
-
-  const res = await fetch(cleanUrl, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-  const buffer = await res.arrayBuffer();
-  const xmlText = await decompressGzip(buffer);
-  const parsed = parseXmltv(xmlText, cleanUrl);
+  const parsed = await downloadEpg(cleanUrl);
 
   if (!parsed.programs.size && !parsed.channels.size) {
     throw new Error(t('El archivo XMLTV no contiene canales ni programas válidos.'));
@@ -633,7 +643,7 @@ export async function loadEpgData(parsed, { url, name = '', merge = false } = {}
  * o periódicamente.
  *
  * @param {{ force?: boolean }} [opts]
- * @returns {Promise<ReturnType<typeof getEpgStats>>}
+ * @returns {Promise<ReturnType<typeof getEpgStats> & {updateFailed?: boolean}>}
  */
 export async function fetchAllSavedEpgs({ force = false } = {}) {
   if (!('chrome' in globalThis && chrome.storage?.local)) {
@@ -720,18 +730,13 @@ export async function fetchAllSavedEpgs({ force = false } = {}) {
         return null;
       }
 
-      await ensureUrl(src.url);
-      const res = await fetch(src.url, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buffer = await res.arrayBuffer();
-      const xmlText = await decompressGzip(buffer);
-      const parsed = parseXmltv(xmlText, src.url);
+      const parsed = await downloadEpg(src.url);
       if (parsed?.programs?.size || parsed?.channels?.size) {
         return { src, parsed };
       }
       return null;
     } catch (err) {
-      console.warn(`[EPG] Error descargando «${src.name}» (${src.url}):`, err.message);
+      console.warn('[EPG]', src.type, err.message);
       return null;
     }
   });
@@ -742,8 +747,7 @@ export async function fetchAllSavedEpgs({ force = false } = {}) {
     .map((r) => r.value);
 
   if (!successful.length) {
-    console.warn('[EPG] No se pudo actualizar ninguna fuente EPG. Se mantiene la versión en caché.');
-    return getEpgStats();
+    return { ...getEpgStats(), updateFailed: true };
   }
 
   const merged = {

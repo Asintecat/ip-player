@@ -141,11 +141,7 @@ async function initPlayer() {
   });
 
   const altHandlers = {
-    onError: (info, type) => {
-      const id = aceStreamId(state.current?.url);
-      if (id && !converting && engine === 'mpegts' && type === 'MediaError') {
-        return retryAceStream(id);
-      }
+    onError: (info) => {
       controls.setEnabled(false);
       controls.setBusy(false);
       showOverlay(info.title, info.text, true);
@@ -495,7 +491,7 @@ async function playWithHls(channel, token, drmText) {
   const video = $('#video');
   // Si no arranca en un tiempo razonable, se dice por qué en vez de quedarse en «Cargando…».
   const watchdog = setTimeout(() => {
-    if (token !== loadToken || engine !== 'hlsjs' || !video.paused || video.currentTime > 0) return;
+    if (token !== loadToken || engine !== 'hlsjs' || !hlsEngine.hls || video.readyState >= 2) return;
     const issue = hlsEngine.lastIssue || {
       title: t('El stream no arranca'),
       text: t('hls.js no ha recibido vídeo en {s} s y el servidor no ha devuelto ningún error.\nRevisa la URL, las cabeceras (User-Agent, Referer, Cookie) y la clave o el proxy de claves.', { s: HLS_START_TIMEOUT / 1000 })
@@ -520,8 +516,9 @@ async function playWithHls(channel, token, drmText) {
       textLang: prefs.textLang || browserLang,
       textOn: prefs.textOn
     });
-    if (token === loadToken) controls.setEnabled(true);
+    if (token === loadToken && hlsEngine.hls) controls.setEnabled(true);
   } catch (err) {
+    clearTimeout(watchdog);
     if (token === loadToken) showError(err);
   }
 }
@@ -529,27 +526,48 @@ async function playWithHls(channel, token, drmText) {
 const TS_START_TIMEOUT = 15000;
 
 /** MPEG-TS en directo (receptores Enigma2/OpenWebIF, .ts de Xtream…) con mpegts.js. */
-async function playWithTs(channel, token, source = channel) {
+async function playWithTs(channel, token, source = channel, reconnected = false) {
   if (!(await useAlt('mpegts', TsEngine, token))) return;
+  const id = aceStreamId(channel.url);
   setStatus(t('Cargando {what}…', { what: converting ? 'AceStream · FFmpeg' : 'MPEG-TS (mpegts.js)' }));
   const video = $('#video');
   const fail = (title, text) => {
     if (token !== loadToken) return;
     tsEngine.destroy();
+    stopConversion();
+    convertedIds.delete(id);
     controls.setEnabled(false);
     controls.setBusy(false);
     showOverlay(title, text, true);
     setStatus(`${title}: ${text.split('\n')[0]}`, 'err');
   };
   const watchdog = setTimeout(() => {
-    if (token !== loadToken || engine !== 'mpegts' || tsEngine.failed || !video.paused || video.currentTime > 0) return;
+    if (token !== loadToken || engine !== 'mpegts' || tsEngine.failed || video.readyState >= 2) return;
     const issue = tsEngine.lastIssue || {
       title: t('El stream no arranca'),
-      text: aceStreamId(channel.url) ? t('El servidor no respondió: {url}', { url: 'Ace Stream Engine' })
+      text: id ? t('El servidor no respondió: {url}', { url: 'Ace Stream Engine' })
         : t('No ha llegado vídeo en {s} s.\nSi es un receptor: comprueba que está encendido, que el canal se puede sintonizar y que no está grabando en otro transpondedor.', { s: TS_START_TIMEOUT / 1000 })
     };
     fail(issue.title, issue.text);
   }, converting ? 45000 : TS_START_TIMEOUT);
+  const onError = async (info, type, code = 0) => {
+    clearTimeout(watchdog);
+    if (token !== loadToken) return;
+    if (id && type === 'MediaError' && !converting) return retryAceStream(id);
+    if (type === 'NetworkError' && (code <= 0 || code >= 500)) {
+      if (!reconnected) {
+        const next = ++loadToken;
+        controls.setEnabled(false);
+        controls.setBusy(true);
+        setStatus(id ? t('Reconectando con AceStream…') : t('Cargando {what}…', { what: 'MPEG-TS' }));
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        if (next !== loadToken) return;
+        return converting ? retryAceStream(id, true) : playWithTs(channel, next, source, true);
+      }
+      if (id) return fail(info.title, t('No se pudo conectar con {url}.', { url: 'Ace Stream Engine' }));
+    }
+    fail(info.title, info.text);
+  };
   tsEngine.onInfo = (info) => {
     if (token !== loadToken) return;
     // Los canales SD de satélite/TDT suelen ir en MPEG-2, que ningún navegador decodifica.
@@ -560,7 +578,7 @@ async function playWithTs(channel, token, source = channel) {
   video.addEventListener('playing', () => {
     clearTimeout(watchdog);
     if (token === loadToken) {
-      if (converting) convertedIds.add(aceStreamId(channel.url));
+      if (converting) convertedIds.add(id);
       const mi = tsEngine.mediaInfo;
       const vc = mi?.videoCodec ? ` · ${String(mi.videoCodec).split('.')[0].replace('avc1', 'H.264').replace(/hvc1|hev1/, 'H.265')}` : '';
       if (mi?.hasVideo !== false) setStatus(`${t('Reproduciendo')} · ${converting ? 'AceStream · FFmpeg' : 'MPEG-TS'}${vc}`, 'ok');
@@ -569,11 +587,11 @@ async function playWithTs(channel, token, source = channel) {
     }
   }, { once: true });
   try {
-    await tsEngine.load(source);
-    if (token === loadToken) controls.setEnabled(true);
+    await tsEngine.load(source, { ace: !!id, onError });
+    if (token === loadToken && !tsEngine.failed) controls.setEnabled(true);
   } catch (err) {
     clearTimeout(watchdog);
-    if (token === loadToken) showError(err);
+    fail(t('No se pudo reproducir'), String(err?.message || err));
   }
 }
 
@@ -666,17 +684,23 @@ function describeError(err) {
   }
 }
 
-async function retryAceStream(id) {
+async function retryAceStream(id, reconnect = false) {
   const token = ++loadToken;
+  stopConversion();
   converting = true;
   controls.setEnabled(false);
   controls.setBusy(true);
   setStatus(t('Cargando {what}…', { what: 'AceStream · FFmpeg' }));
   try {
+    if (reconnect || convertedIds.has(id)) await aceStreamUrl(state.current.url);
+    if (token !== loadToken) return;
     const url = await convertAceStream(id);
-    if (token === loadToken) await playWithTs(state.current, token, { url });
+    if (token === loadToken) await playWithTs(state.current, token, { url }, reconnect);
   } catch (err) {
-    if (token === loadToken) showError(err);
+    if (token !== loadToken) return;
+    convertedIds.delete(id);
+    stopConversion();
+    showError(err);
   }
 }
 
@@ -687,9 +711,9 @@ function showError(err) {
   if (id && !converting && (aceTimeout || err?.code === codes.VIDEO_ERROR || err?.code === codes.CONTENT_UNSUPPORTED_BY_BROWSER)) {
     return retryAceStream(id);
   }
-  console.error(err);
   const info = describeError(err);
   if (!info) return;
+  console.warn('IP Player', info.title, err?.code ?? '');
   controls?.setEnabled(false);
   controls?.setBusy(false);
   showOverlay(info.title, info.text, true);
@@ -3794,6 +3818,7 @@ function bindEpgEvents() {
         await store.set('customEpgUrl', url);
       }
       const stats = await fetchAllSavedEpgs({ force: true });
+      if (stats.updateFailed) throw new Error(t('No se pudo actualizar la guía TV. Se conserva la última versión disponible.'));
       $('#epgDialog').close();
       toast(t('EPG cargado: {n} canales y {p} programas', { n: stats.channelCount, p: stats.programCount }));
       updateNowPlayingEpg();

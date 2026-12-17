@@ -50,9 +50,10 @@ export async function aceStreamUrl(url, type = 'hls') {
 let converter;
 
 export function stopConverter() {
-  // El auxiliar puede terminar la respuesta HTTP antes de salir.
-  converter?.postMessage('stop');
+  const port = converter;
   converter = null;
+  // El proceso puede haber terminado antes de que Chrome entregue onDisconnect.
+  try { port?.postMessage('stop'); } catch { /* ya desconectado */ }
 }
 
 export async function convertAceStream(id) {
@@ -68,16 +69,22 @@ function connectConverter(probe) {
     }
     const port = chrome.runtime.connectNative('org.ipplayer.acestream');
     if (!probe) converter = port;
-    const fail = () => {
+    const fail = (disconnected = false) => {
       if (converter === port) converter = null;
-      port.disconnect();
+      if (!disconnected) port.disconnect();
       reject(new Error(t('{name} no está disponible.', { name: 'IP Player · FFmpeg' })));
     };
     const timer = setTimeout(fail, 5000);
+    let ready = false;
     port.onDisconnect.addListener(() => {
       clearTimeout(timer);
-      if (chrome.runtime.lastError && converter === port) console.warn(chrome.runtime.lastError.message);
-      fail();
+      const error = chrome.runtime.lastError;
+      if (!ready) {
+        if (error && converter === port) console.warn('FFmpeg:', error.message);
+        return fail(true);
+      }
+      // Tras el arranque, mpegts.js detecta el cierre de la respuesta HTTP.
+      if (converter === port) converter = null;
     });
     port.onMessage.addListener((message) => {
       clearTimeout(timer);
@@ -85,6 +92,7 @@ function connectConverter(probe) {
       if (!Number.isInteger(number) || number < 1 || number > 65535 || !/^\/[0-9a-f-]{36}\/$/.test(path)) return fail();
       if (probe) port.disconnect();
       else if (ffmpeg === false) return fail();
+      ready = true;
       resolve(message);
     });
   });

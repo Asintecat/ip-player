@@ -6,11 +6,13 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { aceStreamId, aceStreamUrl, checkAceStream, convertAceStream, stopConverter } from '../js/acestream.js';
 import { detectType } from '../js/drm.js';
+import { describeHlsError } from '../js/hls-engine.js';
+import { TsEngine } from '../js/ts-engine.js';
 import { parseChannelList } from '../js/m3u.js';
 import { cleanChannel, parseLibraryJSON, toJSON, toM3U } from '../js/library.js';
 import { parseProxy } from '../js/proxy.js';
 import { parseBoxAddress } from '../js/openwebif.js';
-import { decompressGzip, parseXmltv } from '../js/epg.js';
+import { decompressGzip, fetchAllSavedEpgs, parseXmltv } from '../js/epg.js';
 
 const id = 'a123456789'.repeat(4);
 const ace = 'acestream://' + id;
@@ -62,6 +64,74 @@ test('El diagnóstico reconoce el motor detenido sin desconectar la reproducció
   assert.equal(ports[1].disconnect.mock.callCount(), 1);
   stopConverter();
   assert.equal(ports[0].postMessage.mock.calls[0].arguments[0], 'stop');
+});
+
+test('Un cierre tardío del auxiliar anterior no corta el canal nuevo', async (t) => {
+  const ports = [];
+  globalThis.chrome = { runtime: { connectNative() {
+    const port = {
+      disconnect: t.mock.fn(), postMessage: t.mock.fn(),
+      onDisconnect: { addListener(fn) { port.closed = fn; } },
+      onMessage: { addListener(fn) { fn({ port: 1234, path: '/' + 'b'.repeat(36) + '/' }); } }
+    };
+    ports.push(port);
+    return port;
+  } } };
+  t.after(() => { delete globalThis.chrome; });
+  await convertAceStream(id);
+  ports[0].postMessage.mock.mockImplementation(() => { throw new Error('disconnected'); });
+  stopConverter();
+  await convertAceStream(id);
+  ports[0].closed();
+  stopConverter();
+  assert.equal(ports[0].disconnect.mock.callCount(), 0);
+  assert.equal(ports[1].postMessage.mock.callCount(), 1);
+});
+
+test('MPEG-TS detecta el cierre de AceStream una sola vez e ignora eventos de canales anteriores', async (t) => {
+  const events = {};
+  globalThis.mpegts = {
+    Events: { ERROR: 'error', LOADING_COMPLETE: 'end', MEDIA_INFO: 'info' },
+    createPlayer: () => ({
+      on(name, fn) { events[name] = fn; }, attachMediaElement() {}, load() {}, play() {}
+    })
+  };
+  t.after(() => { delete globalThis.mpegts; });
+  const onError = t.mock.fn();
+  const engine = new TsEngine({}, { onError });
+  const source = { url: 'http://localhost/live' };
+  await engine.load(source, { ace: true });
+  const previous = { ...events };
+  previous.end();
+  previous.error('NetworkError', 'UnrecoverableEarlyEof');
+  assert.equal(onError.mock.callCount(), 1);
+  assert.equal(onError.mock.calls[0].arguments[1], 'NetworkError');
+  await engine.load(source);
+  previous.end();
+  assert.equal(engine.failed, false);
+  events.error('NetworkError', 'Exception', { code: 403 });
+  assert.equal(onError.mock.calls[1].arguments[2], 403);
+});
+
+test('HLS conserva el estado HTTP sin mostrar el cuerpo de la respuesta ni atribuir todo fallo a una clave', () => {
+  const issue = describeHlsError({ details: 'keyLoadError', response: { code: 403, text: 'secreto' } });
+  assert.match(issue.title, /403/);
+  assert.doesNotMatch(issue.text, /secreto/);
+  assert.doesNotMatch(describeHlsError({ details: 'bufferAppendError' }).text, /clave/);
+});
+
+test('La guía reintenta un corte de red una vez y no reintenta un rechazo HTTP', async (t) => {
+  globalThis.chrome = { storage: { local: {
+    get: async () => ({ customEpgUrl: 'https://example.org/guide.xml' }), set: async () => {}
+  } } };
+  t.after(() => { delete globalThis.chrome; });
+  t.mock.method(console, 'warn', () => {});
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Failed to fetch'); });
+  assert.equal((await fetchAllSavedEpgs()).updateFailed, true);
+  assert.equal(fetch.mock.callCount(), 2);
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 403 }));
+  assert.equal((await fetchAllSavedEpgs()).updateFailed, true);
+  assert.equal(fetch.mock.callCount(), 3);
 });
 
 test('El auxiliar anuncia un puerto temporal, rechaza enlaces arbitrarios y se cierra con Chrome', async (t) => {

@@ -69,7 +69,7 @@ export class TsEngine {
     return TsEngine._loading;
   }
 
-  async load(channel) {
+  async load(channel, { ace = false, onError = this.onError } = {}) {
     await this.destroy();
     this.failed = false;
     this.lastIssue = null;
@@ -99,17 +99,18 @@ export class TsEngine {
       }
     );
     this.p = p;
-    let reported = false;
-    p.on(mpegts.Events.ERROR, (type, detail, info) => {
-      if (reported || this.p !== p) return; // un error de MSE se repite en cada segmento
-      reported = true;
+    const fail = (type, detail, info) => {
+      if (this.p !== p) return;
       this.failed = true;
       this.lastIssue = describeTsError(type, detail, info);
-      console.warn('mpegts.js', type, detail, info);
-      this.onError(this.lastIssue, type);
       this.destroy();
-    });
+      onError(this.lastIssue, type, info?.code);
+    };
+    p.on(mpegts.Events.ERROR, fail);
+    // El auxiliar puede cerrar el directo con una respuesta HTTP completa.
+    if (ace) p.on(mpegts.Events.LOADING_COMPLETE, () => fail('NetworkError', 'EOF'));
     p.on(mpegts.Events.MEDIA_INFO, (info) => {
+      if (this.p !== p) return;
       this.mediaInfo = info;
       this.onInfo?.(info);
       this.onTracks?.();

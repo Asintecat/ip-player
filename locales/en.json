@@ -1,4 +1,6 @@
 {
+  "Reconectando con AceStream…": "Reconnecting to AceStream…",
+  "No se pudo actualizar la guía TV. Se conserva la última versión disponible.": "Could not update the TV guide. Any previously saved guide is still available.",
   "Inicio": "Home",
   "Biblioteca": "Library",
   "Historial": "History",
