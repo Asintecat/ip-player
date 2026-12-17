@@ -14,6 +14,16 @@ Reproductor de listas M3U con soporte para **DASH**, **HLS** y **Smooth Streamin
 2. Pulsa **Cargar descomprimida** y elige esta carpeta.
 3. Pulsa el icono de la extensión para abrir el reproductor.
 
+## Enviar a una televisión
+
+1. Conecta el ordenador y el Chromecast, Android TV o Google TV con Google Cast a la misma red Wi-Fi.
+2. Reproduce el canal y pulsa **Enviar a TV** junto al nombre o en los controles del vídeo. Pulsa **Elegir dispositivo** y selecciona la TV en el navegador.
+3. Si el vídeo o el navegador no admiten el envío directo, activa **Solo vídeo** y usa el menú de Chrome **⋮ → Enviar, guardar y compartir → Enviar… → Fuentes → Enviar pestaña**. Elige el receptor. Deja abierta la pestaña durante la reproducción.
+
+**Esc** sale de la vista de solo vídeo. Para terminar el envío, pulsa el icono de Cast de Chrome y selecciona **Detener envío**. Al compartir la pestaña se ve todo lo que aparece en ella. Detén el envío antes de editar enlaces o credenciales.
+
+El envío directo depende del navegador, el formato y el receptor. Para AceStream, FFmpeg y otras fuentes locales, prueba **Enviar pestaña**. Algunos contenidos protegidos restringen la reproducción en otras pantallas. [Ayuda de Google Cast](https://support.google.com/googlecast/answer/3228332?hl=es).
+
 ## AceStream
 
 Consulta el **[tutorial de instalación para Google Chrome en Windows, macOS y Linux](docs/AceStream.md)**. En el reproductor, abre **Ayuda → Guía → Instalar y comprobar AceStream** para ver los pasos de tu sistema y verificar el motor y el conversor sin abrir un canal. También verás el estado al pegar un enlace en **Añadir canal**.

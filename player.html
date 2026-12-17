@@ -18,6 +18,7 @@
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10 12 3l8.5 7v9a2 2 0 0 1-2 2H15v-7H9v7H5.5a2 2 0 0 1-2-2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9.2 9.2 0 1 1 11 3a8 8 0 0 0 10 10Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="i-send-tv" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="M3 8V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6M3 11a9 9 0 0 1 9 9M3 15a5 5 0 0 1 5 5"/><circle cx="3.5" cy="19.5" r=".7" fill="currentColor"/></g></symbol>
       <symbol id="i-cast" viewBox="0 0 24 24"><g stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="M4.3 4.3a11 11 0 0 0 0 15.4m15.4 0a11 11 0 0 0 0-15.4M7.5 7.5a6.4 6.4 0 0 0 0 9m9 0a6.4 6.4 0 0 0 0-9"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/></g></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></symbol>
@@ -160,6 +161,7 @@
                 <div class="top-epg-next" id="fsEpgNext" hidden></div>
               </div>
             </div>
+            <button type="button" class="btn" id="exitTv" hidden><svg><use href="#i-shrink"/></svg>Salir de solo vídeo</button>
 
             <div class="mini-bar">
               <button class="mini-btn" id="btnMiniBack" type="button" data-tip="Volver al reproductor" aria-label="Volver al reproductor"><svg><use href="#i-expand"/></svg></button>
@@ -195,6 +197,7 @@
                   <button class="ctl ctl-cc" data-act="cc" type="button" data-tip="Activar subtítulos" data-kbd="C" aria-label="Subtítulos" aria-pressed="false" hidden><svg><use href="#i-cc"/></svg></button>
                   <button class="quality-chip" data-act="quality" type="button" data-tip="Calidad de imagen" hidden></button>
                   <button class="ctl" data-act="settings" data-tip="Ajustes: calidad, audio, subtítulos y velocidad" aria-label="Ajustes" aria-haspopup="menu"><svg><use href="#i-gear"/></svg></button>
+                  <button class="ctl" type="button" data-tv-open data-tip="Enviar a TV" aria-label="Enviar a TV" aria-haspopup="dialog"><svg><use href="#i-send-tv"/></svg></button>
                   <button class="ctl" data-act="pip" data-tip="Imagen en imagen (ventana flotante)" aria-label="Imagen en imagen"><svg><use href="#i-pip"/></svg></button>
                   <button class="ctl" data-act="fullscreen" data-tip="Pantalla completa" data-kbd="F" aria-label="Pantalla completa">
                     <svg class="ico-expand"><use href="#i-expand"/></svg><svg class="ico-shrink"><use href="#i-shrink"/></svg>
@@ -222,10 +225,12 @@
             </div>
             <div class="np-meta">
               <span class="np-badges" id="npMeta"></span>
+              <span class="badge" id="npResolution" hidden></span>
               <span class="status" id="status" role="status" aria-live="polite"></span>
             </div>
           </div>
           <div class="np-actions">
+            <button class="btn" type="button" id="sendTv" data-tv-open aria-label="Enviar a TV" aria-haspopup="dialog"><svg><use href="#i-send-tv"/></svg><span>Enviar a TV</span></button>
             <button class="icon-btn" id="btnAddTo" data-tip="Guardar en una de mis listas" aria-label="Guardar en una de mis listas"><svg><use href="#i-folder-plus"/></svg></button>
             <button class="icon-btn" id="btnFav" data-tip="Añadir a favoritos" aria-label="Favorito"><svg><use href="#i-star"/></svg></button>
             <button class="icon-btn" id="btnEdit" data-tip="Editar claves, licencia o cabeceras" aria-label="Editar stream"><svg><use href="#i-edit"/></svg></button>
@@ -795,6 +800,29 @@
         </div>
         <h3 class="section-title">Modo principiante</h3>
         <label class="switch"><input type="checkbox" id="optBeginner"><span class="switch-track"></span><span>Muestra una lista de requisitos al crear canales, listas y categorías</span></label>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="tvDialog" class="dialog dialog-sm" aria-labelledby="tvTitle">
+    <form method="dialog">
+      <header class="dialog-head">
+        <h2 id="tvTitle">Enviar a TV</h2>
+        <button class="icon-btn" value="cancel" aria-label="Cerrar"><svg><use href="#i-close"/></svg></button>
+      </header>
+      <div class="dialog-body">
+        <section class="tv-direct">
+          <div class="tv-screen"><svg><use href="#i-send-tv"/></svg></div>
+          <strong>Chromecast · Android TV · Google TV</strong>
+          <p id="tvStatus" role="status"></p>
+          <button type="button" class="btn primary" id="tvPrompt"></button>
+        </section>
+        <section class="tv-tab">
+          <strong>Compartir esta pestaña</strong>
+          <p>En el menú ⋮ de Chrome, elige «Enviar, guardar y compartir» → «Enviar…». En «Fuentes», selecciona «Enviar pestaña» y elige tu TV.</p>
+          <p>Usa «Solo vídeo» para ocultar la biblioteca. Pulsa Esc para volver.</p>
+          <button type="button" class="btn" id="tvOnly"><svg><use href="#i-expand"/></svg><span></span></button>
+        </section>
       </div>
     </form>
   </dialog>

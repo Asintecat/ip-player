@@ -17,6 +17,7 @@ import { catchupInfo, canCatchup, catchupUrl } from './catchup.js';
 import { applyTheme, resolveTheme, defaultFace } from './themes.js';
 import { parseBoxAddress, aboutBox, buildBoxPlaylist, fetchBoxEpg, listBouquets } from './openwebif.js';
 import { Controls, langName } from './controls.js';
+import { bindTv } from './tv.js';
 import { initTooltips, setTooltipsEnabled, hideTooltip } from './tooltip.js';
 import { startTour, isTourOpen } from './tour.js';
 import { cleanChannel, groupsOf, parseLibraryJSON, exportList } from './library.js';
@@ -62,6 +63,7 @@ const state = {
 
 let player = null;
 let controls = null;
+let resetTv;
 let loadToken = 0;
 let bufferSeconds = 0;
 let converting = false;
@@ -113,6 +115,14 @@ async function initPlayer() {
       store.patchPrefs(patch).catch(() => {});
     }
   });
+
+  resetTv = bindTv(video, controls, syncMini);
+  const resolution = $('#npResolution');
+  video.addEventListener('resize', () => {
+    resolution.hidden = !video.videoHeight;
+    resolution.textContent = video.videoHeight + 'p';
+  });
+  video.addEventListener('emptied', () => { resolution.hidden = true; });
 
   const RT = shaka.net.NetworkingEngine.RequestType;
   const net = player.getNetworkingEngine();
@@ -425,6 +435,7 @@ function showPlayer() {
 /** Detiene la reproducción y vuelve a ocultar el reproductor. */
 async function stopPlayback() {
   const token = ++loadToken;
+  resetTv?.();
   setSleepTimer(0);
   stopConversion();
   state.current = null;
@@ -3380,8 +3391,8 @@ function initMiniPlayer() {
 }
 
 function syncMini() {
-  const on = !isSide() && !wrapVisible && !!state.current && !miniDismissed && !document.fullscreenElement && innerWidth > 640;
   const app = $('#app');
+  const on = !app.dataset.tv && !isSide() && !wrapVisible && !!state.current && !miniDismissed && !document.fullscreenElement && innerWidth > 640;
   if (on === (app.dataset.mini === '1')) return;
   app.dataset.mini = on ? '1' : '';
   controls?.closeMenu();
@@ -4436,6 +4447,7 @@ function bindEvents() {
     if (e.target.closest('input, textarea, select, dialog[open]')) return;
     const onButton = e.target.closest('button, [role="slider"]');
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if ($('#app').dataset.tv && ['/', 'n', 'g', 'v', '?'].includes(key)) return;
     const actions = {
       PageDown: () => step(1),
       PageUp: () => step(-1),
